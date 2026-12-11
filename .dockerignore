@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!*.py
+!dashboard.html
+!dataset.feather
+!train.ipynb
+!pyproject.toml
+!uv.lock
+!example/
+!example/**

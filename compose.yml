@@ -1,0 +1,16 @@
+services:
+  dashboard:
+    build: .
+    init: true
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8765}:8765"
+    volumes:
+      - runs:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/', timeout=4).read()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  runs:
