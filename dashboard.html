@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Excursion monitor</title>
+<style>*{box-sizing:border-box}body{font:16px system-ui;margin:auto;max-width:1100px;padding:32px;background:#f3f5f3;color:#193731}section{background:white;border:1px solid #d8dfda;border-radius:12px;padding:20px;margin:16px 0}button,input{padding:9px;border:1px solid #b2c5bc;background:white;border-radius:5px;margin:3px}button{cursor:pointer}canvas{width:100%;height:180px}td,th{text-align:right;padding:5px}table{font-size:14px}section{overflow:auto}small{color:#53675f}</style>
+<h1>Market excursion monitor</h1><p id="status"></p><section id="controls"></section>
+<section><h2>Live market</h2><p id="quote">Waiting for a completed candle.</p><canvas id="market"></canvas><small>Blue dashed line · upper boundary　 Purple dashed line · lower boundary</small><div id="outcomes"></div></section>
+<section><h2>Held-out excursions</h2><small>Up · actual green / predicted blue &emsp; Down · actual orange / predicted purple &emsp; | &emsp; percent</small><canvas id="test"></canvas></section>
+<section><h2>Huber loss by epoch</h2><small>Training green / validation orange</small><canvas id="loss"></canvas></section>
+<section><h2>Performance</h2><label>Significant move (%) <input id="threshold" type="number" min="0" step=".05" value=".25"></label><div id="scores"></div></section>
+<script>
+const el=id=>document.getElementById(id),colors=['#007958','#ce642d','#3188da','#874cbe'];
+for(const job of ['train','live'])for(const action of ['start','stop']){
+ let b=document.createElement('button');b.textContent=action+' '+(job==='train'?'training':'live testing');
+ b.onclick=async()=>{let r=await fetch('/'+action+'?job='+job,{method:'POST'});if(!r.ok)alert(r.statusText);refresh()};controls.append(b)}
+function graph(id,rows,candles=false,bounds=[]){
+ let c=el(id),w=c.width=c.clientWidth,h=c.height=180,g=c.getContext('2d');if(!rows.length)return;
+ let vals=rows.flat().concat(bounds),lo=Math.min(...vals),hi=Math.max(...vals),Y=v=>h-14-(v-lo)/(hi-lo||1)*(h-30),X=i=>50+i*(w-60)/Math.max(rows.length-1,1);
+ g.fillText(hi.toFixed(3),0,12);g.fillText(lo.toFixed(3),0,h-4);
+ if(candles){rows.forEach(([o,high,low,cl],i)=>{g.strokeStyle=g.fillStyle=cl>=o?colors[0]:colors[1];g.beginPath();g.moveTo(X(i),Y(high));g.lineTo(X(i),Y(low));g.stroke();g.fillRect(X(i)-2,Math.min(Y(o),Y(cl)),4,Math.max(1,Math.abs(Y(o)-Y(cl))))});bounds.forEach((price,j)=>{g.strokeStyle=colors[j+2];g.setLineDash([5,4]);g.beginPath();g.moveTo(50,Y(price));g.lineTo(w-10,Y(price));g.stroke();g.fillStyle=colors[j+2];g.fillText(price.toFixed(2),52,Y(price)-2)});return}
+ rows[0].forEach((_,j)=>{g.strokeStyle=colors[j];g.beginPath();rows.forEach((r,i)=>i?g.lineTo(X(i),Y(r[j])):g.moveTo(X(i),Y(r[j])));g.stroke();if(rows.length===1)g.fillRect(X(0),Y(rows[0][j]),3,3)})}
+async function refresh(){try{let s=await(await fetch('/state?threshold='+Math.max(0,+threshold.value))).json();
+ el('status').textContent=[s.symbol && ("Historical "+s.symbol+" / "+s.historical_run),s.live_symbol && ("Live "+s.live_symbol+" / "+s.live_run),...Object.entries(s.jobs).map(([k,v])=>k+' '+(v===null?'running':'exited ('+v+')'))].filter(Boolean).join(' · ');
+ if(s.latest){let [t,p,u,d]=s.latest;quote.textContent=new Date(t+60000).toISOString()+' · Reference '+p+' · Up '+u.toFixed(3)+'% → '+(p*(1+u/100)).toFixed(2)+' · Down '+d.toFixed(3)+'% → '+(p*(1-d/100)).toFixed(2)}
+ let bounds=[];if(s.latest && s.candles?.at(-1)?.[0]-s.latest[0]<600000){let [,p,u,d]=s.latest;bounds=[p*(1+u/100),p*(1-d/100)]}
+ outcomes.innerHTML='<table><tr><th>Forecast UTC</th><th>Due UTC</th><th>Predicted ↑ / ↓ %</th><th>Actual ↑ / ↓ %</th></tr>'+ (s.recent||[]).map(([t,p,u,d,a,b])=>'<tr><td>'+new Date(t+60000).toISOString().slice(0,19)+'</td><td>'+new Date(t+660000).toISOString().slice(11,19)+'</td><td>'+u.toFixed(3)+' / '+d.toFixed(3)+'</td><td>'+(a==null?'Pending':a.toFixed(3)+' / '+b.toFixed(3))+'</td></tr>').join('')+'</table>';
+ graph('market',(s.candles||[]).map(r=>r.slice(1,5)),true,bounds);graph('test',s.series||[]);graph('loss',(s.progress||[]).map(r=>[r.loss,r.val_loss]));
+ scores.innerHTML=['test','baseline','live'].filter(k=>s[k]).map(k=>'<h3>'+({test:'Historical test',baseline:'Training mean baseline',live:'Live · '+s.scored+' scored'})[k]+'</h3><table><tr><th></th>'+Object.keys(s[k].Up).map(v=>'<th>'+v+'</th>').join('')+'</tr>'+Object.entries(s[k]).map(([dir,m])=>'<tr><td>'+dir+'</td>'+Object.values(m).map(v=>'<td>'+(v==null?'—':v.toFixed(4))+'</td>').join('')+'</tr>').join('')+'</table>').join('')}catch(e){el('status').textContent=e.message}}
+refresh();setInterval(refresh,3000);threshold.oninput=refresh;
+</script>

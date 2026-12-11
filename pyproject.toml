@@ -1,0 +1,10 @@
+[project]
+name = "market-excursions"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["tensorflow==2.22.0","numpy==2.5.5","pandas==3.1.2","pyarrow==26.0.1","requests==2.34.2","tornado==6.6.2"]
+
+[dependency-groups]
+notebook = [
+    "ipykernel>=7.4.0",
+]
